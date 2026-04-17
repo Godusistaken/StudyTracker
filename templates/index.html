@@ -1,0 +1,222 @@
+{% extends "layout.html" %}
+{% block main %}
+
+<div class="row mb-4">
+    <div class="col">
+        <h4>Welcome, <strong>{{ user.username }}</strong> 👋</h4>
+        <p class="text-muted">Have a productive study session today!</p>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-4 mb-3">
+        <div class="card stat-card p-4 text-center border-0 shadow-sm">
+            <h6 class="text-uppercase text-muted small">Today's Focus</h6>
+            <h2><i class="bi bi-clock-history"></i> {{ today | default(0) }} min</h2>
+        </div>
+    </div>
+    <div class="col-md-4 mb-3">
+        <div class="card p-4 text-center border-0 shadow-sm" style="background:#10b981; color:white;">
+            <h6 class="text-uppercase small">Total Focus</h6>
+            <h2><i class="bi bi-graph-up"></i> {{ total | default(0) }} min</h2>
+        </div>
+    </div>
+    <div class="col-md-4 mb-3">
+        <div class="card p-4 text-center border-0 shadow-sm" style="background:#f59e0b; color:white;">
+            <h6 class="text-uppercase small">Tasks Completed</h6>
+            <h2><i class="bi bi-check-circle"></i> {{ completed_count }}</h2>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-6 mb-3">
+        <div class="card p-4 text-center border-0 shadow-sm">
+            <h5><i class="bi bi-stopwatch"></i> Pomodoro Timer</h5>
+            <div id="timer" style="font-size: 64px; font-weight: bold; color: #4f46e5;">25:00</div>
+            <div class="mt-3">
+        <button id="startBtn" class="btn btn-primary me-2" onclick="toggleTimer()">
+            <i id="startIcon" class="bi bi-play-fill"></i> <span id="startText">Start</span>
+        </button>
+
+        <button class="btn btn-danger me-2" onclick="resetTimer()">
+        <i class="bi bi-stop-fill"></i> Reset
+        </button>
+
+        <button id="endSessionBtn" class="btn btn-success" onclick="endSession()" style="display: none;">
+        <i class="bi bi-check2-circle"></i> End Session
+        </button>
+        </div>
+            <div class="mt-3">
+                <button class="btn btn-outline-secondary btn-sm me-1" onclick="setTimer(25)">25 min</button>
+                <button class="btn btn-outline-secondary btn-sm me-1" onclick="setTimer(45)">45 min</button>
+                <button class="btn btn-outline-secondary btn-sm" onclick="setTimer(60)">60 min</button>
+            </div>
+            <p id="timer-status" class="text-muted mt-2 small"></p>
+        </div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <div class="card p-4 border-0 shadow-sm">
+            <h5><i class="bi bi-calendar-week"></i> Last 7 Days</h5>
+            {% if weekly %}
+            <table class="table table-hover mt-2">
+                <thead class="table-light"><tr><th>Date</th><th>Duration</th></tr></thead>
+                <tbody>
+                    {% for w in weekly %}
+                    <tr>
+                        <td>{{ w.date }}</td>
+                        <td>{{ w.total }} min</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="text-muted mt-3">No study records found yet.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col">
+        <div class="card p-4 border-0 shadow-sm">
+            <h5><i class="bi bi-list-check"></i> Today's Tasks</h5>
+            <form action="/add_task" method="post" class="d-flex mb-3">
+                <input class="form-control me-2" name="title" placeholder="Add a new task..." type="text" autocomplete="off">
+                <button class="btn btn-primary" type="submit"><i class="bi bi-plus-lg"></i></button>
+            </form>
+            {% if tasks %}
+            <ul class="list-group list-group-flush">
+                {% for task in tasks %}
+                <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                    <span style="{{ 'text-decoration: line-through; color: gray;' if task.completed == 1 else '' }}">
+                        {{ task.title }}
+                    </span>
+                    <div class="btn-group">
+                        {% if task.completed == 0 %}
+                        <a href="/complete_task/{{ task.id }}" class="btn btn-sm btn-outline-success"><i class="bi bi-check-lg"></i></a>
+                        {% endif %}
+                        <a href="/delete_task/{{ task.id }}" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></a>
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="text-muted">Your task list is empty.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+let timeLeft = 25 * 60;
+let totalTime = 25 * 60;
+let timerInterval = null;
+let running = false;
+
+function updateDisplay() {
+    let minutes = Math.floor(timeLeft / 60);
+    let seconds = timeLeft % 60;
+    document.getElementById("timer").textContent =
+        String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
+}
+
+function setTimer(minutes) {
+    resetTimer();
+    timeLeft = minutes * 60;
+    totalTime = minutes * 60;
+    updateDisplay();
+}
+
+// YENİ: Başlat ve Duraklat işlemlerini tek butonda halleden fonksiyon
+function toggleTimer() {
+    let startBtn = document.getElementById("startBtn");
+    let startIcon = document.getElementById("startIcon");
+    let startText = document.getElementById("startText");
+    let endSessionBtn = document.getElementById("endSessionBtn");
+
+    if (running) {
+        // Eğer çalışıyorsa -> DURAKLAT
+        clearInterval(timerInterval);
+        running = false;
+        startIcon.className = "bi bi-play-fill";
+        startText.textContent = "Devam Et";
+        startBtn.classList.replace("btn-warning", "btn-primary");
+        document.getElementById("timer-status").textContent = "Duraklatıldı";
+    } else {
+        // Eğer duruyorsa -> BAŞLAT / DEVAM ET
+        running = true;
+        startIcon.className = "bi bi-pause-fill";
+        startText.textContent = "Duraklat";
+        startBtn.classList.replace("btn-primary", "btn-warning"); // Rengi sarı yap
+        endSessionBtn.style.display = "inline-block"; // Bitir butonunu göster
+        document.getElementById("timer-status").textContent = "Çalışıyor...";
+
+        timerInterval = setInterval(() => {
+            timeLeft--;
+            updateDisplay();
+
+            // Süre normal şekilde biterse
+            if (timeLeft <= 0) {
+                clearInterval(timerInterval);
+                running = false;
+                document.getElementById("timer-status").textContent = "Süre doldu! 🎉";
+                let duration = Math.floor(totalTime / 60);
+                saveSessionData(duration);
+            }
+        }, 1000);
+    }
+}
+
+// YENİ: Oturumu erken bitirme fonksiyonu
+function endSession() {
+    if (running) {
+        clearInterval(timerInterval);
+        running = false;
+    }
+
+    // Geçen süreyi saniye cinsinden bul ve dakikaya çevir
+    let elapsedSeconds = totalTime - timeLeft;
+    let durationMinutes = Math.floor(elapsedSeconds / 60);
+
+    // Eğer en az 1 dakika geçtiyse kaydet
+    if (durationMinutes > 0) {
+        document.getElementById("timer-status").textContent = "Oturum kaydediliyor...";
+        saveSessionData(durationMinutes);
+    } else {
+        alert("Kaydedilecek kadar süre geçmedi (en az 1 dakika çalışmalısın)!");
+        resetTimer();
+    }
+}
+
+function resetTimer() {
+    clearInterval(timerInterval);
+    running = false;
+    timeLeft = totalTime;
+    updateDisplay();
+    document.getElementById("timer-status").textContent = "";
+
+    // Butonları ilk haline getir
+    let startBtn = document.getElementById("startBtn");
+    let startIcon = document.getElementById("startIcon");
+    let startText = document.getElementById("startText");
+
+    startIcon.className = "bi bi-play-fill";
+    startText.textContent = "Başlat";
+    if (startBtn.classList.contains("btn-warning")) {
+        startBtn.classList.replace("btn-warning", "btn-primary");
+    }
+    document.getElementById("endSessionBtn").style.display = "none"; // Bitir butonunu gizle
+}
+
+// Arka plana veri gönderme işlemini ayrı bir fonksiyona aldık ki her yerde kullanalım
+function saveSessionData(durationMinutes) {
+    fetch("/save_session", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({duration: durationMinutes})
+    }).then(() => location.reload()); // İşlem bitince sayfayı yenile ve statları güncelle
+}
+</script>
+{% endblock %}
